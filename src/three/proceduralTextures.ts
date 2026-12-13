@@ -5,6 +5,7 @@ const tileFaceCache = new Map<string, THREE.CanvasTexture>();
 const tableButtonCache = new Map<string, THREE.CanvasTexture>();
 let cachedBackTexture: THREE.CanvasTexture | null = null;
 let cachedOkeyBackTexture: THREE.CanvasTexture | null = null;
+let cachedEdgeTexture: THREE.CanvasTexture | null = null;
 const woodTextureCache = new Map<string, THREE.CanvasTexture>();
 let cachedFeltTexture: THREE.CanvasTexture | null = null;
 let cachedFloorTexture: THREE.CanvasTexture | null = null;
@@ -562,6 +563,41 @@ export function getPerTotalTexture(
   texture.needsUpdate = true;
 
   tableButtonCache.set(key, texture);
+  return texture;
+}
+
+export function getTileEdgeTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  if (cachedEdgeTexture) return cachedEdgeTexture;
+
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+
+  // Warm ivory side body
+  ctx.fillStyle = "#F3EAD8";
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle inner highlight
+  ctx.fillStyle = "#FAF5EA";
+  ctx.fillRect(6, 6, size - 12, size - 12);
+
+  // Crisp beveled shadow seam around all 4 edges so stacked tiles separate cleanly from every viewing angle
+  ctx.strokeStyle = "#8C785B";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(1, 1, size - 2, size - 2);
+
+  ctx.strokeStyle = "#C5B397";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(5, 5, size - 10, size - 10);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+
+  cachedEdgeTexture = texture;
   return texture;
 }
 

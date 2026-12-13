@@ -325,8 +325,8 @@ export function createKahvehaneTable(
     tableGroup.add(leg);
   });
 
-  // 6. Center Mahogany & Brass Deck Tray (for Deck & Indicator tile)
-  const trayGeo = new THREE.BoxGeometry(3.5, 0.06, 1.6);
+  // 6. Center Mahogany & Brass Deck Tray (for Indicator tile + 4x 5-tile stacks)
+  const trayGeo = new THREE.BoxGeometry(4.75, 0.06, 1.56);
   const trayMat = new THREE.MeshStandardMaterial({
     map: mahoganyTex,
     roughness: 0.35,
@@ -337,7 +337,7 @@ export function createKahvehaneTable(
   deckTrayMesh.receiveShadow = true;
   tableGroup.add(deckTrayMesh);
 
-  const trayRimGeo = new THREE.BoxGeometry(3.62, 0.04, 1.72);
+  const trayRimGeo = new THREE.BoxGeometry(4.88, 0.04, 1.68);
   const trayRim = new THREE.Mesh(trayRimGeo, brassMat);
   trayRim.position.set(0, 0.015, -0.4);
   tableGroup.add(trayRim);

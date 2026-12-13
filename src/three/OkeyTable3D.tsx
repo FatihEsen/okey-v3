@@ -8,6 +8,7 @@ import {
   getPerTotalTexture,
   getTableButtonTexture,
   getTileBackTexture,
+  getTileEdgeTexture,
   getTileFaceTexture,
 } from "./proceduralTextures";
 import {
@@ -352,17 +353,17 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
 
     const hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
 
-    // Deck draw collider
+    // Deck draw collider (covers all 4 center stacks)
     const deckCollider = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 1.5, 1.4),
+      new THREE.BoxGeometry(3.2, 1.4, 1.3),
       hiddenMat
     );
-    deckCollider.position.set(0.65, 0.55, -0.4);
+    deckCollider.position.set(0.56, 0.55, -0.4);
     deckCollider.userData = { type: "deckDraw" };
     interactablesGroup.add(deckCollider);
 
-    // Deck visual glow ring (when player needs to draw)
-    const deckRingGeo = new THREE.RingGeometry(0.62, 0.78, 32);
+    // Deck visual glow ring (highlights the active stack when player needs to draw)
+    const deckRingGeo = new THREE.RingGeometry(0.46, 0.58, 32);
     deckRingGeo.rotateX(-Math.PI / 2);
     const deckRingMat = new THREE.MeshBasicMaterial({
       color: 0x10b981,
@@ -373,7 +374,7 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
       polygonOffsetUnits: -1,
     });
     const deckGlowRing = new THREE.Mesh(deckRingGeo, deckRingMat);
-    deckGlowRing.position.set(0.65, 0.07, -0.4);
+    deckGlowRing.position.set(1.70, 0.07, -0.4);
     scene.add(deckGlowRing);
 
     // Left discard take collider ("Yerden Al" at Bottom-Left: [-8.25, 0.4, 6.40])
@@ -385,6 +386,8 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
     takeDiscardCollider.userData = { type: "takeDiscard" };
     interactablesGroup.add(takeDiscardCollider);
 
+    const discardRingGeo = new THREE.RingGeometry(0.62, 0.78, 32);
+    discardRingGeo.rotateX(-Math.PI / 2);
     const takeDiscardRingMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
@@ -393,7 +396,7 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    const takeDiscardRing = new THREE.Mesh(deckRingGeo, takeDiscardRingMat);
+    const takeDiscardRing = new THREE.Mesh(discardRingGeo, takeDiscardRingMat);
     takeDiscardRing.position.set(-8.25, 0.05, 6.40);
     scene.add(takeDiscardRing);
 
@@ -429,7 +432,8 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
       let inst = tilePool.get(id);
       if (!inst) {
         const edgeMat = new THREE.MeshStandardMaterial({
-          color: 0xf3ead8,
+          color: 0xffffff,
+          map: getTileEdgeTexture(maxAnisotropy),
           roughness: 0.34,
           metalness: 0.03,
         });
@@ -617,7 +621,16 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
       }
 
       // A) Player's 30 Rack Tiles
-      const deckSpawnPos = new THREE.Vector3(0.65, 1.0, -0.4);
+      const totalDeckCount = gs.deck.length;
+      const deckPerStack = totalDeckCount > 20 ? Math.ceil(totalDeckCount / 4) : 5;
+      const activeStackIdx =
+        totalDeckCount > 0
+          ? Math.min(3, Math.floor((totalDeckCount - 1) / deckPerStack))
+          : 0;
+      const activeStackX = -0.58 + activeStackIdx * 0.76;
+      deckGlowRing.position.set(activeStackX, 0.07, -0.4);
+
+      const deckSpawnPos = new THREE.Vector3(activeStackX, 0.95, -0.4);
       if (myPlayer) {
         myPlayer.hand.forEach((tile, slotIdx) => {
           if (!tile || slotIdx >= 30) return;
@@ -648,7 +661,7 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
               ? 0xfbbf24
               : isNewlyDrawn
               ? 0x38bdf8
-              : 0xf3ead8
+              : 0xffffff
           );
 
           const baseSlotWorld = rackSlotWorldPositions[slotIdx];
@@ -703,7 +716,7 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
         }
       }
 
-      // C) Indicator Tile & Center Deck Stack
+      // C) Indicator Tile & Real 1:1 Countable Center Deck Stacks (5-tile stacks)
       if (gs.indicator) {
         const indInst = getOrCreateTileInstance(`indicator_${gs.indicator.id}`);
         const faceTex = getTileFaceTexture(
@@ -719,25 +732,25 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
           indInst.faceMat.map = faceTex;
           indInst.faceMat.needsUpdate = true;
         }
-        indInst.targetPos.set(-0.85, 0.16, -0.4);
+        indInst.edgeMat.color.setHex(0xffffff);
+        indInst.targetPos.set(-1.68, 0.15, -0.4);
         indInst.targetEuler.set(-Math.PI / 2, 0, 0);
-        indInst.targetScale = 0.96;
+        indInst.targetScale = 0.90;
         indInst.mesh.userData = { type: "indicatorTile" };
       }
 
-      const visibleDeckLayers = Math.min(
-        Math.ceil(gs.deck.length / 8),
-        10
-      );
-      for (let i = 0; i < visibleDeckLayers; i++) {
+      const deckStepY = TILE_DEPTH * 0.90 + 0.006;
+      for (let i = 0; i < totalDeckCount; i++) {
+        const stackIdx = Math.min(3, Math.floor(i / deckPerStack));
+        const inStack = i - stackIdx * deckPerStack;
+        const sx = -0.58 + stackIdx * 0.76;
+        const sy = 0.15 + inStack * deckStepY;
+
         const dInst = getOrCreateTileInstance(`deck_visual_${i}`);
-        dInst.targetPos.set(
-          0.65,
-          0.15 + i * (TILE_DEPTH * 0.78),
-          -0.4
-        );
+        dInst.edgeMat.color.setHex(0xffffff);
+        dInst.targetPos.set(sx, sy, -0.4);
         dInst.targetEuler.set(Math.PI / 2, 0, 0);
-        dInst.targetScale = 0.96;
+        dInst.targetScale = 0.90;
         dInst.mesh.userData = { type: "deckDraw" };
       }
 
@@ -778,7 +791,7 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
             dInst.faceMat.map = faceTex;
             dInst.faceMat.needsUpdate = true;
           }
-          dInst.edgeMat.color.setHex(isOkey ? 0xfbbf24 : 0xf3ead8);
+          dInst.edgeMat.color.setHex(isOkey ? 0xfbbf24 : 0xffffff);
           const [dx, dz] = discardPadCoords[offset];
           dInst.targetPos.set(dx, 0.16, dz);
           dInst.targetEuler.set(-Math.PI / 2, 0, 0);
@@ -828,8 +841,8 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
         { z: -4.95, xMin: -6.85, xMax: -0.55 },
         { z: -3.75, xMin: -9.65, xMax: -0.55 },
         { z: -2.55, xMin: -9.65, xMax: -0.55 },
-        { z: -1.35, xMin: -9.65, xMax: -2.25 },
-        { z: -0.15, xMin: -9.65, xMax: -2.25 },
+        { z: -1.35, xMin: -9.65, xMax: -2.75 },
+        { z: -0.15, xMin: -9.65, xMax: -2.75 },
         { z: 1.35, xMin: -9.65, xMax: -0.55 },
         { z: 2.55, xMin: -9.65, xMax: -0.55 },
         { z: 3.75, xMin: -9.65, xMax: -0.55 },
@@ -843,8 +856,8 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
         { z: -4.95, xMin: 0.55, xMax: 6.85 },
         { z: -3.75, xMin: 0.55, xMax: 9.65 },
         { z: -2.55, xMin: 0.55, xMax: 9.65 },
-        { z: -1.35, xMin: 2.25, xMax: 9.65 },
-        { z: -0.15, xMin: 2.25, xMax: 9.65 },
+        { z: -1.35, xMin: 2.75, xMax: 9.65 },
+        { z: -0.15, xMin: 2.75, xMax: 9.65 },
         { z: 1.35, xMin: 0.55, xMax: 9.65 },
         { z: 2.55, xMin: 0.55, xMax: 9.65 },
         { z: 3.75, xMin: 0.55, xMax: 9.65 },
@@ -968,7 +981,7 @@ export const OkeyTable3D: React.FC<OkeyTable3DProps> = ({
             inst.faceMat.map = faceTex;
             inst.faceMat.needsUpdate = true;
           }
-          inst.edgeMat.color.setHex(isOkey ? 0xfbbf24 : 0xf3ead8);
+          inst.edgeMat.color.setHex(isOkey ? 0xfbbf24 : 0xffffff);
 
           const tx = startX + tIdx * effectiveStepX;
           inst.targetPos.set(tx, 0.13, zPos);
