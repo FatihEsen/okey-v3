@@ -1,6 +1,6 @@
 {
   "name": "101 Okey Pro",
-  "description": "Profesyonel 101 Okey (Yüzbir) oyunu. Katlamalı ve Katlamasız mod seçenekleri, akıllı AI rakipler ve detaylı kural seti ile.",
+  "description": "Three.js ile 3 boyutlu geleneksel kahvehane masasında 101 Okey (Yüzbir) deneyimi. 3B ahşap ıstaka, katlamalı ve katlamasız modlar, akıllı yapay zekâ ve çok oyunculu destek.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

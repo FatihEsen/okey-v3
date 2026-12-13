@@ -136,6 +136,27 @@ export const isValidRun = (tiles: Tile[], okeyTile: { number: number; color: Col
   return (max - min + 1) <= tiles.length;
 };
 
+export const getOkeyRepresentedValue = (set: Combination, okeyTile: { number: number; color: Color } | null): number => {
+  if (!okeyTile) return 0;
+  const okeyIdx = set.tiles.findIndex(t => isWildcard(t, okeyTile));
+  if (okeyIdx === -1) return 0;
+
+  if (set.type === "group") {
+    const normalTile = set.tiles.find(t => !isWildcard(t, okeyTile));
+    return normalTile ? getEffectiveTile(normalTile, okeyTile).number : 0;
+  } else {
+    const normalTiles = set.tiles.filter(t => !isWildcard(t, okeyTile));
+    if (normalTiles.length === 0) return 0;
+    const effTiles = normalTiles.map(t => getEffectiveTile(t, okeyTile));
+    const nums = effTiles.map(t => t.number);
+    const minNum = Math.min(...nums);
+    const firstNormalIdx = set.tiles.findIndex(t => !isWildcard(t, okeyTile) && getEffectiveTile(t, okeyTile).number === minNum);
+    if (firstNormalIdx === -1) return 0;
+    const startNum = minNum - firstNormalIdx;
+    return startNum + okeyIdx;
+  }
+};
+
 export const findBestSets = (hand: (Tile | null)[], okeyTile: { number: number; color: Color } | null): Combination[] => {
   const tiles = hand.filter((t): t is Tile => t !== null);
   const allCandidates: Combination[] = [];
@@ -260,8 +281,11 @@ export const findBestSets = (hand: (Tile | null)[], okeyTile: { number: number; 
 
   // Suffix max skor (budama için üst sınır) — score×10 ile tutarlı olmalı
   const suffixMaxScore = new Array(allCandidates.length + 1).fill(0);
+  const suffixMaxOkeyValue = new Array(allCandidates.length + 1).fill(0);
   for (let i = allCandidates.length - 1; i >= 0; i--) {
     suffixMaxScore[i] = suffixMaxScore[i + 1] + allCandidates[i].score * 10;
+    const okeyVal = getOkeyRepresentedValue(allCandidates[i], okeyTile);
+    suffixMaxOkeyValue[i] = suffixMaxOkeyValue[i + 1] + okeyVal * 200;
   }
 
   let bestResult: Combination[] = [];
@@ -274,6 +298,7 @@ export const findBestSets = (hand: (Tile | null)[], okeyTile: { number: number; 
    *   2. Toplam set skoru    → +score
    *   3. Kullanılan okey sayısı → -300 × okeyCount (doğal setleri tercih et; iki okey iki ayrı perde)
    *   4. Seri (ardışık) sayısı → +150 × runs (serileri gruplara güçlü biçimde tercih et)
+   *   5. Okey değeri bonusu  → +200 × okeyValue (okeyin en yüksek sayıyı temsil ettiği duruma göre)
    *
    * Öncelik hiyerarşisi:
    *  - Daha fazla taşı set içine almak her zaman birinci öncelik (10000 ağırlıklı)
@@ -290,40 +315,44 @@ export const findBestSets = (hand: (Tile | null)[], okeyTile: { number: number; 
     totalScore: number,
     okeysUsed: number,
     runs: number,
+    totalOkeyValue: number,
   ) {
     // score×10: skor farkı (özellikle okey kullanımında) run bonusunu (150) geçebilmeli.
     // Örnek: 13-13-okey grubu (skor=39 → 390) ile 1-2-3 serisi (skor=6 → 60+150=210):
     // grup=30090 > seri=29910 → yüksek sayılı per kazanır.
     // Eşit skorda (9-9-9 vs 8-9-10, her ikisi=270): run=270+150=420 > grup=270 → seri kazanır.
-    const composite = coveredTiles * 10000 + totalScore * 10 - okeysUsed * 300 + runs * RUN_BONUS;
+    // Ayrıca okeyin temsil ettiği sayının en yüksek olmasını tercih etmek için totalOkeyValue * 200 ekliyoruz.
+    const composite = coveredTiles * 10000 + totalScore * 10 - okeysUsed * 300 + runs * RUN_BONUS + totalOkeyValue * 200;
     if (composite > bestComposite) { bestComposite = composite; bestResult = [...current]; }
     if (idx >= allCandidates.length) return;
 
     // Üst sınır budaması — score×10 ve RUN_BONUS ile tutarlı
     const maxAdditionalTiles = totalTilesInHand - coveredTiles;
-    const upperBound = maxAdditionalTiles * 10000 + suffixMaxScore[idx] + (allCandidates.length - idx) * RUN_BONUS;
+    const upperBound = maxAdditionalTiles * 10000 + suffixMaxScore[idx] + (allCandidates.length - idx) * RUN_BONUS + suffixMaxOkeyValue[idx];
     if (composite + upperBound <= bestComposite) return;
 
     for (let i = idx; i < allCandidates.length; i++) {
-      const candidate = allCandidates[i];
-      if (candidate.tiles.some(t => usedIds.has(t.id))) continue;
-      const candOkeys = candidate.tiles.filter(t => isWildcard(t, okeyTile)).length;
-      candidate.tiles.forEach(t => usedIds.add(t.id));
-      current.push(candidate);
-      backtrack(
-        i + 1,
-        current,
-        coveredTiles + candidate.tiles.length,
-        totalScore + candidate.score,
-        okeysUsed + candOkeys,
-        runs + (candidate.type === 'run' ? 1 : 0),
-      );
-      current.pop();
-      candidate.tiles.forEach(t => usedIds.delete(t.id));
+       const candidate = allCandidates[i];
+       if (candidate.tiles.some(t => usedIds.has(t.id))) continue;
+       const candOkeys = candidate.tiles.filter(t => isWildcard(t, okeyTile)).length;
+       const candOkeyVal = getOkeyRepresentedValue(candidate, okeyTile);
+       candidate.tiles.forEach(t => usedIds.add(t.id));
+       current.push(candidate);
+       backtrack(
+         i + 1,
+         current,
+         coveredTiles + candidate.tiles.length,
+         totalScore + candidate.score,
+         okeysUsed + candOkeys,
+         runs + (candidate.type === 'run' ? 1 : 0),
+         totalOkeyValue + candOkeyVal,
+       );
+       current.pop();
+       candidate.tiles.forEach(t => usedIds.delete(t.id));
     }
   }
 
-  backtrack(0, [], 0, 0, 0, 0);
+  backtrack(0, [], 0, 0, 0, 0, 0);
   return bestResult;
 };
 
@@ -459,7 +488,7 @@ export const getContiguousSets = (hand: (Tile | null)[], okeyTile: { number: num
   return contiguousSets;
 };
 
-export const sortByPairs = (hand: (Tile | null)[], okeyTile: { number: number; color: Color } | null, lastDrawnTileId?: string | null): (Tile | null)[] => {
+export const sortByPairs = (hand: (Tile | null)[], okeyTile: { number: number; color: Color } | null): (Tile | null)[] => {
   const tiles = hand.filter((t): t is Tile => t !== null);
 
   const contiguousPairs = getContiguousPairs(hand, okeyTile);
@@ -489,14 +518,8 @@ export const sortByPairs = (hand: (Tile | null)[], okeyTile: { number: number; c
     pairedIds.add(maxTile.id);
   }
 
-  const unfilteredRemaining = tiles.filter(t => !pairedIds.has(t.id));
-  const lastDrawnTile = lastDrawnTileId ? unfilteredRemaining.find(t => t.id === lastDrawnTileId) : null;
-  const filteredRemaining = lastDrawnTile 
-    ? unfilteredRemaining.filter(t => t.id !== lastDrawnTileId)
-    : unfilteredRemaining;
-
-  const sortedRemaining = [...filteredRemaining].sort((a,b) => a.number - b.number);
-  const remainingTiles = lastDrawnTile ? [...sortedRemaining, lastDrawnTile] : sortedRemaining;
+  const remainingTiles = tiles.filter(t => !pairedIds.has(t.id));
+  const sortedRemaining = [...remainingTiles].sort((a,b) => a.number - b.number);
 
   const result: (Tile | null)[] = new Array(30).fill(null);
   let pos = 0;
@@ -508,27 +531,20 @@ export const sortByPairs = (hand: (Tile | null)[], okeyTile: { number: number; c
     }
   });
 
-  remainingTiles.forEach(t => {
+  sortedRemaining.forEach(t => {
     if (pos < 30) result[pos++] = t;
   });
   return result;
 };
 
-export const sortBySets = (hand: (Tile | null)[], okeyTile: { number: number; color: Color } | null, lastDrawnTileId?: string | null): (Tile | null)[] => {
+export const sortBySets = (hand: (Tile | null)[], okeyTile: { number: number; color: Color } | null): (Tile | null)[] => {
   const tiles = hand.filter((t): t is Tile => t !== null);
 
-  const contiguousSets = getContiguousSets(hand, okeyTile);
-  const usedInContiguous = new Set<string>(contiguousSets.flatMap(s => s.tiles.map(t => t.id)));
+  // Run the optimal solver over the entire hand to find the best possible sets!
+  const sets = findBestSets(tiles, okeyTile);
+  const usedIds = new Set(sets.flatMap(s => s.tiles).map(t => t.id));
 
-  // 2. Algoritmik set bulma (contiguous sets'den kalanlar)
-  const remainingAfterContiguous = tiles.filter(t => !usedInContiguous.has(t.id));
-  const sets = findBestSets(remainingAfterContiguous, okeyTile);
-  const usedIds = new Set([
-    ...usedInContiguous,
-    ...sets.flatMap(s => s.tiles).map(t => t.id)
-  ]);
-
-  let allSets = [...contiguousSets, ...sets];
+  let allSets = [...sets];
   let remainingTiles = tiles.filter(t => !usedIds.has(t.id));
 
   // 3. Eğer okey varsa ve set içinde değilse en büyük taşla çift oluştur
@@ -550,26 +566,28 @@ export const sortBySets = (hand: (Tile | null)[], okeyTile: { number: number; co
     remainingTiles = remainingTiles.filter(t => !usedIds.has(t.id));
   }
 
+  // Sort sets ascendingly (küçükten büyüğe) based on their non-wildcard card numbers
+  const getSetSortValue = (set: Combination, okey: { number: number; color: Color } | null): number => {
+    const normalTiles = set.tiles.filter(t => !isWildcard(t, okey));
+    if (normalTiles.length === 0) return 0;
+    const nums = normalTiles.map(t => getEffectiveTile(t, okey).number);
+    return Math.min(...nums);
+  };
+  allSets.sort((a, b) => getSetSortValue(a, okeyTile) - getSetSortValue(b, okeyTile));
+
   const result: (Tile | null)[] = new Array(30).fill(null);
 
   // 4. Irkartaları sırala ve EN SAĞDAN yerleştir — setlerle asla karışmasın
-  const lastDrawnTile = lastDrawnTileId ? remainingTiles.find(t => t.id === lastDrawnTileId) : null;
-  const filteredRemaining = lastDrawnTile 
-    ? remainingTiles.filter(t => t.id !== lastDrawnTileId)
-    : remainingTiles;
-
-  const sortedLeftovers = [...filteredRemaining].sort((a, b) => {
+  const sortedLeftovers = [...remainingTiles].sort((a, b) => {
     const effA = getEffectiveTile(a, okeyTile);
     const effB = getEffectiveTile(b, okeyTile);
     if (effA.color !== effB.color) return COLORS.indexOf(effA.color) - COLORS.indexOf(effB.color);
     return effA.number - effB.number;
   });
 
-  const leftovers = lastDrawnTile ? [...sortedLeftovers, lastDrawnTile] : sortedLeftovers;
-
   let rightPos = 29;
-  for (let i = leftovers.length - 1; i >= 0; i--) {
-    result[rightPos--] = leftovers[i];
+  for (let i = sortedLeftovers.length - 1; i >= 0; i--) {
+    result[rightPos--] = sortedLeftovers[i];
   }
   // rightPos artık setlerin kullanabileceği son slot (dahil)
   const setsBoundary = rightPos;
@@ -703,6 +721,9 @@ export const aiTakeTurn = (gameState: GameState): Partial<GameState> | null => {
   const discardPile = [...gameState.discardPile];
   const players = [...gameState.players];
   const currentPlayer = { ...players[gameState.currentPlayerIndex] };
+  
+  // Reset openedThisTurn at the start of the bot's turn, so elden-finish is only triggered if opened on this very turn
+  currentPlayer.openedThisTurn = false;
 
   const topDiscard = discardPile[discardPile.length - 1];
   let drewFromDiscard = false;
@@ -714,14 +735,21 @@ export const aiTakeTurn = (gameState: GameState): Partial<GameState> | null => {
      const totalScore = sets.reduce((s, set) => s + set.score, 0);
      const minScore = gameState.mode === GameMode.FOLDING ? gameState.currentOpenScore + 1 : 101;
      
-     if (totalScore >= minScore) {
+      if (totalScore >= minScore) {
         drewFromDiscard = true;
         discardPile.pop();
+        const prevIdx = (gameState.currentPlayerIndex + 3) % 4;
+        if (players[prevIdx]?.lastDiscardedTile?.id === topDiscard.id) {
+          players[prevIdx] = {
+            ...players[prevIdx],
+            lastDiscardedTile: null,
+          };
+        }
         const emptyIdx = currentPlayer.hand.indexOf(null);
         if (emptyIdx !== -1) currentPlayer.hand[emptyIdx] = topDiscard;
         else currentPlayer.hand.push(topDiscard);
         logs.push(`${currentPlayer.name} yerden ${topDiscard.number} ${topDiscard.color} aldı.`);
-     }
+      }
   }
 
   if (!drewFromDiscard) {
@@ -776,6 +804,7 @@ export const aiTakeTurn = (gameState: GameState): Partial<GameState> | null => {
       currentPlayer.openedWithType = 'pairs';
       currentPlayer.openedPairs = pairs;
       currentPlayer.lastOpenScore = pairs.length;
+      currentPlayer.openedThisTurn = true;
     } else {
       currentPlayer.openedPairs = [...currentPlayer.openedPairs, ...pairs];
     }

@@ -27,12 +27,14 @@ export const sizeClasses = {
 export const TileComponent = ({
   tile,
   isOkey,
+  isPlayable,
   onClick,
   isSelected,
   size = "md",
 }: {
   tile: Tile;
   isOkey?: boolean;
+  isPlayable?: boolean;
   onClick?: () => void;
   isSelected?: boolean;
   size?: "xs" | "sm" | "md" | "lg";
@@ -57,6 +59,9 @@ export const TileComponent = ({
       {isOkey && (
         <div className="absolute top-1 right-1 w-2 h-2 bg-yellow-400 rounded-full shadow-sm ring-1 ring-yellow-600" title="Okey Taşı" />
       )}
+      {isPlayable && (
+        <div className="absolute top-1 left-1 w-2.5 h-2.5 bg-emerald-500 rounded-full shadow-sm ring-1 ring-emerald-600 animate-pulse" title="İşler Taş" />
+      )}
     </motion.div>
   );
 };
@@ -65,6 +70,7 @@ export const SortableTile = ({
   id,
   tile,
   isOkey,
+  isPlayable,
   onClick,
   isSelected,
   size,
@@ -72,6 +78,7 @@ export const SortableTile = ({
   id: string;
   tile: Tile | null;
   isOkey?: boolean;
+  isPlayable?: boolean;
   onClick?: () => void;
   isSelected?: boolean;
   size?: "xs" | "sm" | "md" | "lg";
@@ -107,6 +114,7 @@ export const SortableTile = ({
       <TileComponent
         tile={tile}
         isOkey={isOkey}
+        isPlayable={isPlayable}
         onClick={onClick}
         isSelected={isSelected}
         size={size}

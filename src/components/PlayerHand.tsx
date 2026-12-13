@@ -301,8 +301,6 @@ const Rack: React.FC<RackProps> = ({
                   animationDelay: dealingKey !== undefined ? `${slotIdx * 18}ms` : undefined,
                   outline: isHoveredTarget && dragState?.started
                     ? "2px solid #3b82f6"
-                    : isHighlighted
-                    ? "2px solid #4ade80"
                     : "none",
                   outlineOffset: "2px",
                   borderRadius: "6px",
@@ -312,6 +310,7 @@ const Rack: React.FC<RackProps> = ({
                   tile={displayTile}
                   isSelected={isSelected && !dragState?.started}
                   size="lg"
+                  isPlayable={isHighlighted}
                 />
               </div>
             ) : (
@@ -432,8 +431,7 @@ export const PlayerHand = ({
     [player.hand, okeyTile]
   );
 
-  const hasAnythingToUndo =
-    player.openedSets.length > 0 || player.openedPairs.length > 0;
+  const hasAnythingToUndo = player.canUndoOpen;
 
   return (
     <div
